@@ -4,7 +4,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { File as LocalFile } from 'expo-file-system';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Image, Platform } from 'react-native';
-import { PDFDocument } from 'pdf-lib';
+// `pdf-lib` is loaded lazily and only on web. Its CJS build relies on a
+// `tslib` interop (`require('tslib').default`) that is undefined under
+// React Native's Metro bundler, which crashes the app on native.
 
 // File upload configuration
 export const FILE_CONFIG = {
@@ -295,10 +297,19 @@ export function isPdfFile(file: any): boolean {
 
 // Re-save PDFs with object streams enabled. This preserves page content and
 // only replaces the original when the serialized PDF is actually smaller.
+//
+// `pdf-lib` only runs on web because its compiled CJS build uses a `tslib`
+// interop that breaks under React Native's Metro bundler. On native the
+// original PDF is returned unchanged.
 export async function compressPdfFile(file: any): Promise<any> {
-  try {
-    if (!isPdfFile(file) || file?.compressionProcessed) return file;
+  if (!isPdfFile(file) || file?.compressionProcessed) return file;
 
+  if (Platform.OS !== 'web') {
+    return file;
+  }
+
+  try {
+    const { PDFDocument } = await import('pdf-lib');
     const originalBytes = new Uint8Array(await readSubmissionFile(file));
     const pdfDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
     const outBytes = await pdfDoc.save({
