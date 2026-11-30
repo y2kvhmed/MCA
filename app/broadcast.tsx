@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { isImageFile, isPdfFile, prepareFileForUpload } from '../lib/fileUpload';
 import { getTeacherSchools, getSchools } from '../lib/database';
 import { handleError, showSuccess } from '../lib/utils';
 import Card from '../components/Card';
@@ -86,11 +87,13 @@ export default function BroadcastNotificationScreen() {
       });
 
       if (!result.canceled && result.assets && result.assets[0]) {
-        if (result.assets[0].size && result.assets[0].size > 30 * 1024 * 1024) {
+        const file = result.assets[0];
+        const compressible = isImageFile(file) || isPdfFile(file);
+        if (!compressible && file.size && file.size > 30 * 1024 * 1024) {
           Alert.alert('File Too Large', 'Attachments must be under 30MB');
           return;
         }
-        setSelectedFile(result.assets[0]);
+        setSelectedFile(file);
       }
     } catch (error) {
       handleError(error, 'Failed to pick file');
@@ -112,28 +115,25 @@ export default function BroadcastNotificationScreen() {
 
       if (selectedFile) {
         setUploading(true);
-        let blob: Blob;
-        if (Platform.OS === 'web' && selectedFile.file) {
-          blob = selectedFile.file;
-        } else {
-          const response = await fetch(selectedFile.uri);
-          blob = await response.blob();
+        const prepared = await prepareFileForUpload(selectedFile);
+        if (prepared.size > 30 * 1024 * 1024) {
+          throw new Error('Attachments must be under 30MB after compression.');
         }
         
-        const fileExt = selectedFile.name?.split('.').pop() || 'dat';
+        const fileExt = prepared.name?.split('.').pop() || 'dat';
         const uploadFileName = `announcements/${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
         
         const { error: uploadError } = await supabase.storage
           .from('materials')
-          .upload(uploadFileName, blob, { contentType: selectedFile.mimeType || 'application/octet-stream' });
+          .upload(uploadFileName, prepared.data, { contentType: prepared.type || selectedFile.mimeType || 'application/octet-stream' });
 
         if (uploadError) {
           console.warn('Storage upload error:', uploadError);
         } else {
           filePath = uploadFileName;
-          fileName = selectedFile.name;
-          fileSize = selectedFile.size;
-          fileType = selectedFile.mimeType;
+          fileName = prepared.name || selectedFile.name;
+          fileSize = prepared.size;
+          fileType = prepared.type || selectedFile.mimeType;
         }
         setUploading(false);
       }

@@ -2,6 +2,9 @@ import { supabase } from './supabase';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File as LocalFile } from 'expo-file-system';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { Image, Platform } from 'react-native';
+import { PDFDocument } from 'pdf-lib';
 
 // File upload configuration
 export const FILE_CONFIG = {
@@ -162,42 +165,176 @@ async function readSubmissionFile(file: any): Promise<ArrayBuffer> {
   return new LocalFile(uri).arrayBuffer();
 }
 
-// Downscale + re-encode a picked photo before upload to keep uploads small.
-// Web only (canvas based); a no-op elsewhere or on any failure.
-export async function compressImageFile(file: any, maxDimension = 1600, quality = 0.7): Promise<any> {
+function getFileDetails(file: any) {
+  const source = file?.uploadSource || file?.file || file;
+  const name = file?.name || file?.fileName || source?.name || 'submission';
+  const type = file?.type || file?.mimeType || source?.type || '';
+  return { name, type };
+}
+
+function makeProcessedFile(bytes: Uint8Array, name: string, type: string): any {
+  const copy = bytes.slice();
+  const buffer = copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength);
+  if (typeof File !== 'undefined') {
+    return Object.assign(new File([buffer], name, { type }), {
+      compressionProcessed: true,
+    });
+  }
+
+  return {
+    name,
+    type,
+    mimeType: type,
+    size: copy.byteLength,
+    compressionProcessed: true,
+    arrayBuffer: async () => buffer.slice(0),
+  };
+}
+
+function getImageDimensions(uri: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    Image.getSize(uri, (width, height) => resolve({ width, height }), reject);
+  });
+}
+
+// Resize and re-encode images before upload. Animated GIFs are preserved as-is.
+export async function compressImageFile(file: any, maxDimension = 1600, quality = 0.72): Promise<any> {
   try {
-    if (typeof window === 'undefined' || !isImageFile(file)) return file;
-    if (typeof createImageBitmap !== 'function') return file;
+    if (!isImageFile(file) || file?.compressionProcessed) return file;
 
-    const bitmap = await createImageBitmap(file);
-    const largest = Math.max(bitmap.width, bitmap.height);
-    if (largest <= maxDimension) {
-      bitmap.close?.();
-      return file;
+    const source = file?.uploadSource || file?.file || file;
+    const { name, type } = getFileDetails(file);
+    if (/\.gif$/i.test(name) || type === 'image/gif') return file;
+
+    const isPng = /\.png$/i.test(name) || type === 'image/png';
+    const outputType = isPng ? 'image/png' : 'image/jpeg';
+    const outputName = isPng
+      ? name
+      : name.replace(/\.[^.]+$/, '') + '.jpg';
+
+    if (Platform.OS === 'web') {
+      if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
+
+      const bitmap = await createImageBitmap(source);
+      try {
+        const largest = Math.max(bitmap.width, bitmap.height);
+        const scale = Math.min(1, maxDimension / largest);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return file;
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+        const blob: Blob | null = await new Promise((resolve) =>
+          canvas.toBlob(resolve, outputType, isPng ? undefined : quality)
+        );
+        if (!blob) return file;
+        const originalSize = Number(source?.size ?? file?.size ?? file?.fileSize);
+        if (Number.isFinite(originalSize) && blob.size >= originalSize) return file;
+        return Object.assign(new File([blob], outputName, { type: outputType }), {
+          compressionProcessed: true,
+        });
+      } finally {
+        bitmap.close?.();
+      }
     }
 
-    const scale = maxDimension / largest;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      bitmap.close?.();
-      return file;
+    const uri = source?.uri || file?.uri;
+    if (!uri) return file;
+    let dimensions: { width: number; height: number } | undefined;
+    try {
+      dimensions = await getImageDimensions(uri);
+    } catch {
+      dimensions = undefined;
     }
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close?.();
 
-    const blob: Blob | null = await new Promise((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', quality)
+    const largest = dimensions ? Math.max(dimensions.width, dimensions.height) : 0;
+    const resize = largest > maxDimension
+      ? dimensions!.width >= dimensions!.height
+        ? { width: maxDimension }
+        : { height: maxDimension }
+      : undefined;
+    const result = await manipulateAsync(
+      uri,
+      resize ? [{ resize }] : [],
+      {
+        compress: isPng ? 1 : quality,
+        format: isPng ? SaveFormat.PNG : SaveFormat.JPEG,
+      }
     );
-    if (!blob) return file;
+    const compressedFile = new LocalFile(result.uri);
+    const originalSize = Number(source?.size ?? file?.size ?? file?.fileSize);
+    if (
+      Number.isFinite(originalSize) &&
+      originalSize > 0 &&
+      compressedFile.size >= originalSize
+    ) {
+      return file;
+    }
 
-    const name = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
-    return new File([blob], name, { type: 'image/jpeg' });
+    return {
+      uri: result.uri,
+      name: outputName,
+      type: outputType,
+      mimeType: outputType,
+      size: compressedFile.size,
+      compressionProcessed: true,
+    };
   } catch {
     return file;
   }
+}
+
+// True when the file is a PDF (by mime type or extension).
+export function isPdfFile(file: any): boolean {
+  const type = file?.type || file?.mimeType || file?.uploadSource?.type || '';
+  const name = file?.name || file?.fileName || file?.uploadSource?.name || '';
+  return type === 'application/pdf' || /\.pdf$/i.test(name);
+}
+
+// Re-save PDFs with object streams enabled. This preserves page content and
+// only replaces the original when the serialized PDF is actually smaller.
+export async function compressPdfFile(file: any): Promise<any> {
+  try {
+    if (!isPdfFile(file) || file?.compressionProcessed) return file;
+
+    const originalBytes = new Uint8Array(await readSubmissionFile(file));
+    const pdfDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
+    const outBytes = await pdfDoc.save({
+      useObjectStreams: true,
+      addDefaultPage: false,
+      objectsPerTick: 50,
+    });
+    if (outBytes.byteLength >= originalBytes.byteLength) return file;
+
+    const { name } = getFileDetails(file);
+    const pdfName = /\.pdf$/i.test(name) ? name : `${name}.pdf`;
+    return makeProcessedFile(outBytes, pdfName, 'application/pdf');
+  } catch {
+    return file;
+  }
+}
+
+// Route every supported upload through the same compression path.
+export async function compressFile(file: any): Promise<any> {
+  if (file?.compressionProcessed || file?.uploadSource?.compressionProcessed) return file;
+  if (isPdfFile(file)) return compressPdfFile(file);
+  if (isImageFile(file)) return compressImageFile(file);
+  return file;
+}
+
+export async function prepareFileForUpload(file: any): Promise<{
+  file: any;
+  data: ArrayBuffer;
+  name: string;
+  type: string;
+  size: number;
+}> {
+  const prepared = await compressFile(file);
+  const data = await readSubmissionFile(prepared);
+  const { name, type } = getFileDetails(prepared);
+  return { file: prepared, data, name, type, size: data.byteLength };
 }
 
 // Generate unique file path
@@ -225,7 +362,9 @@ export async function uploadFileToSupabase(
   filePath: string
 ): Promise<{ success: boolean; data?: any; error?: string }> {
   try {
-    const fileData = await readSubmissionFile(file);
+    const prepared = await prepareFileForUpload(file);
+    const compressed = prepared.file;
+    const fileData = prepared.data;
     if (fileData.byteLength > FILE_CONFIG.maxSizeBytes) {
       return {
         success: false,
@@ -233,9 +372,9 @@ export async function uploadFileToSupabase(
       };
     }
 
-    const name = file?.name || file?.fileName || file?.uploadSource?.name || 'submission';
+    const name = compressed?.name || compressed?.fileName || file?.name || file?.fileName || file?.uploadSource?.name || 'submission';
     const contentType =
-      file?.mimeType || file?.type || file?.uploadSource?.type || 'application/octet-stream';
+      compressed?.mimeType || compressed?.type || file?.mimeType || file?.type || file?.uploadSource?.type || 'application/octet-stream';
 
     const { data, error } = await supabase.storage
       .from(bucket)

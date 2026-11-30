@@ -15,6 +15,7 @@ import StudentPerformanceAnalytics from '../../components/StudentPerformanceAnal
 import { Colors } from '../../constants/Colors';
 import { Spacing } from '../../constants/Styles';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { prepareFileForUpload } from '../../lib/fileUpload';
 
 export default function StudentProfile() {
   const router = useRouter();
@@ -98,21 +99,9 @@ export default function StudentProfile() {
         const asset = result.assets[0];
         const MAX_AVATAR_SIZE = 3 * 1024 * 1024; // Strict limit: 3MB
 
-        if (asset.fileSize && asset.fileSize > MAX_AVATAR_SIZE) {
-          Alert.alert('Image Too Large', 'Profile picture must be under 3MB. Please choose a smaller image.');
-          return;
-        }
-
         setUploadingAvatar(true);
-        let blob: Blob;
-        if ((asset as any).file instanceof Blob) {
-          blob = (asset as any).file;
-        } else {
-          const response = await fetch(asset.uri);
-          blob = await response.blob();
-        }
-
-        if (blob.size > MAX_AVATAR_SIZE) {
+        const prepared = await prepareFileForUpload(asset);
+        if (prepared.size > MAX_AVATAR_SIZE) {
           Alert.alert('Image Too Large', 'Profile picture must be under 3MB. Please choose a smaller image.');
           setUploadingAvatar(false);
           return;
@@ -125,10 +114,11 @@ export default function StudentProfile() {
 
         try {
           const { supabase } = await import('../../lib/supabase');
-          const fileName = `avatars/${user?.id || 'student'}-${Date.now()}.jpg`;
+          const extension = prepared.name.split('.').pop() || 'jpg';
+          const fileName = `avatars/${user?.id || 'student'}-${Date.now()}.${extension}`;
           const { error: uploadError } = await supabase.storage
             .from('materials')
-            .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+            .upload(fileName, prepared.data, { contentType: prepared.type || 'image/jpeg', upsert: true });
 
           if (!uploadError) {
             const { data: urlData } = supabase.storage

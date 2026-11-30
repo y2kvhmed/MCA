@@ -569,12 +569,24 @@ export async function deleteAssignment(assignmentId: string) {
     await supabase.from('assignment_comments').delete().eq('assignment_id', assignmentId);
     await supabase.from('submissions').delete().eq('assignment_id', assignmentId);
     
-    const { error } = await supabase
+    // Request the deleted row back: RLS silently filters out rows the user may
+    // not delete, so an empty result means nothing was actually removed.
+    const { data: deleted, error } = await supabase
       .from('assignments')
       .delete()
-      .eq('id', assignmentId);
+      .eq('id', assignmentId)
+      .select('id');
 
-    return { error };
+    if (error) return { error };
+    if (!deleted || deleted.length === 0) {
+      return {
+        error: new Error(
+          'This assignment was not deleted. Only the teacher who created it, or an admin, can delete it.'
+        ),
+      };
+    }
+
+    return { error: null };
   } catch (err: any) {
     return { error: err };
   }

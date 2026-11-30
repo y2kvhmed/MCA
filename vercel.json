@@ -10,8 +10,17 @@
     },
     "api/send-push.ts": {
       "maxDuration": 30
+    },
+    "api/cleanup-submissions.ts": {
+      "maxDuration": 60
     }
   },
+  "crons": [
+    {
+      "path": "/api/cleanup-submissions",
+      "schedule": "0 3 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/|_next|favicon.ico|.*\\.).*)",

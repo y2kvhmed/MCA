@@ -10,6 +10,7 @@ import { getMessagesByClass, createMessage } from '../../lib/database';
 import { formatRelativeDate, formatFileSize, handleError, showSuccess } from '../../lib/utils';
 import { notifyNewMessageToClass } from '../../lib/notifications';
 import { supabase } from '../../lib/supabase';
+import { isImageFile, isPdfFile, prepareFileForUpload } from '../../lib/fileUpload';
 import AnimatedCard from '../../components/AnimatedCard';
 import FadeInView from '../../components/FadeInView';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -275,33 +276,32 @@ export default function StudentChat() {
 
     const MAX_CHAT_FILE_SIZE = 30 * 1024 * 1024; // 30MB strict limit
 
-    if (file.size && file.size > MAX_CHAT_FILE_SIZE) {
+    const compressible = isImageFile(file) || isPdfFile(file);
+    if (!compressible && file.size && file.size > MAX_CHAT_FILE_SIZE) {
       Alert.alert('File Too Large', 'Upload limit in chat is 30MB. Please choose a smaller file.');
       return;
     }
 
     setSending(true);
     try {
-      // Read file as blob
-      const response = await fetch(file.uri);
-      const blob = await response.blob();
+      const prepared = await prepareFileForUpload(file);
 
-      if (blob.size > MAX_CHAT_FILE_SIZE) {
+      if (prepared.size > MAX_CHAT_FILE_SIZE) {
         Alert.alert('File Too Large', 'Upload limit in chat is 30MB. Please choose a smaller file.');
         return;
       }
       
       // Create unique filename
       const defaultExt = type === 'image' ? 'jpg' : type === 'video' ? 'mp4' : 'pdf';
-      const fileExt = file.name?.split('.').pop() || defaultExt;
+      const fileExt = prepared.name?.split('.').pop() || defaultExt;
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
       const filePath = `chat/${selectedSchool}/${fileName}`;
 
       // Upload to Supabase storage
       const { data, error } = await supabase.storage
         .from('chat-files')
-        .upload(filePath, blob, {
-          contentType: file.mimeType || (type === 'image' ? 'image/jpeg' : type === 'video' ? 'video/mp4' : 'application/octet-stream'),
+        .upload(filePath, prepared.data, {
+          contentType: prepared.type || file.mimeType || (type === 'image' ? 'image/jpeg' : type === 'video' ? 'video/mp4' : 'application/octet-stream'),
           upsert: false
         });
 
@@ -314,14 +314,14 @@ export default function StudentChat() {
 
       // Send message with file attachment
       const messageData = {
-        content: type === 'image' ? '[Image]' : type === 'video' ? '[Video]' : `[File] ${file.name || 'Document'}`,
+        content: type === 'image' ? '[Image]' : type === 'video' ? '[Video]' : `[File] ${prepared.name || file.name || 'Document'}`,
         sender_id: user.id,
         school_id: selectedSchool,
         message_type: type,
         file_path: filePath,
         file_url: urlData.publicUrl,
-        file_name: file.name || fileName,
-        file_size: file.size || blob.size
+        file_name: prepared.name || file.name || fileName,
+        file_size: prepared.size
       };
 
       const { data: messageResult, error: messageError } = await supabase

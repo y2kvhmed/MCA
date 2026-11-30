@@ -7,6 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { isImageFile, isPdfFile, prepareFileForUpload } from '../lib/fileUpload';
 import { handleError, showSuccess, formatFileSize } from '../lib/utils';
 import { hapticFeedback } from '../lib/haptics';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -155,30 +156,30 @@ export default function SchoolChat() {
 
     const MAX_CHAT_FILE_SIZE = 30 * 1024 * 1024; // 30MB limit
 
-    if (file.size && file.size > MAX_CHAT_FILE_SIZE) {
+    const compressible = isImageFile(file) || isPdfFile(file);
+    if (!compressible && file.size && file.size > MAX_CHAT_FILE_SIZE) {
       Alert.alert('File Too Large', 'Upload limit is 30MB. Please select a smaller file.');
       return;
     }
 
     setSending(true);
     try {
-      const response = await fetch(file.uri);
-      const blob = await response.blob();
+      const prepared = await prepareFileForUpload(file);
 
-      if (blob.size > MAX_CHAT_FILE_SIZE) {
+      if (prepared.size > MAX_CHAT_FILE_SIZE) {
         Alert.alert('File Too Large', 'Upload limit is 30MB. Please select a smaller file.');
         return;
       }
 
       const defaultExt = type === 'image' ? 'jpg' : type === 'video' ? 'mp4' : 'pdf';
-      const fileExt = file.name?.split('.').pop() || defaultExt;
+      const fileExt = prepared.name?.split('.').pop() || defaultExt;
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
       const filePath = `chat/${activeSchoolId}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('chat-files')
-        .upload(filePath, blob, {
-          contentType: file.mimeType || (type === 'image' ? 'image/jpeg' : type === 'video' ? 'video/mp4' : 'application/octet-stream'),
+        .upload(filePath, prepared.data, {
+          contentType: prepared.type || file.mimeType || (type === 'image' ? 'image/jpeg' : type === 'video' ? 'video/mp4' : 'application/octet-stream'),
           upsert: false,
         });
 
@@ -189,14 +190,14 @@ export default function SchoolChat() {
         .getPublicUrl(filePath);
 
       const messageData = {
-        content: type === 'image' ? '[Image]' : type === 'video' ? '[Video]' : `[File] ${file.name || 'Document'}`,
+        content: type === 'image' ? '[Image]' : type === 'video' ? '[Video]' : `[File] ${prepared.name || file.name || 'Document'}`,
         sender_id: user.id,
         school_id: activeSchoolId,
         message_type: type,
         file_path: filePath,
         file_url: urlData.publicUrl,
-        file_name: file.name || fileName,
-        file_size: file.size || blob.size,
+        file_name: prepared.name || file.name || fileName,
+        file_size: prepared.size,
       };
 
       const { error: messageError } = await supabase

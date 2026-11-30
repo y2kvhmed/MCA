@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { isImageFile, isPdfFile, prepareFileForUpload } from '../lib/fileUpload';
 import { handleError, showSuccess, formatFileSize } from '../lib/utils';
 import Input from '../components/Input';
 import Button from '../components/Button';
@@ -119,7 +120,8 @@ export default function CreateMaterial() {
         const file = result.assets[0];
 
         // Check file size (max 100MB)
-        if (file.size && file.size > 100 * 1024 * 1024) {
+        const compressible = isImageFile(file) || isPdfFile(file);
+        if (!compressible && file.size && file.size > 100 * 1024 * 1024) {
           Alert.alert('Error', 'File size must be less than 100MB');
           return;
         }
@@ -140,19 +142,12 @@ export default function CreateMaterial() {
     try {
       console.log('Starting file upload for material:', file);
 
-      // On web, file.file contains the native File object
-      let blob: Blob;
-      if (Platform.OS === 'web' && file.file) {
-        blob = file.file;
-      } else {
-        const response = await fetch(file.uri);
-        if (!response.ok) {
-          throw new Error(`Failed to read file: ${response.statusText}`);
-        }
-        blob = await response.blob();
+      const prepared = await prepareFileForUpload(file);
+      if (prepared.size > 100 * 1024 * 1024) {
+        throw new Error('File size must be less than 100MB after compression.');
       }
 
-      const fileExt = file.name ? file.name.split('.').pop() : 'pdf';
+      const fileExt = prepared.name ? prepared.name.split('.').pop() : 'pdf';
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
       const filePath = `user_${user?.id || 'admin'}/${fileName}`;
 
@@ -160,8 +155,8 @@ export default function CreateMaterial() {
 
       const { data, error } = await supabase.storage
         .from('materials')
-        .upload(filePath, blob, {
-          contentType: file.mimeType || 'application/octet-stream',
+        .upload(filePath, prepared.data, {
+          contentType: prepared.type || file.mimeType || 'application/octet-stream',
           upsert: false,
         });
 
@@ -175,9 +170,9 @@ export default function CreateMaterial() {
         .getPublicUrl(filePath);
 
       setUploadedFile({
-        name: file.name || fileName,
-        size: file.size || blob.size,
-        type: file.mimeType,
+        name: prepared.name || file.name || fileName,
+        size: prepared.size,
+        type: prepared.type || file.mimeType,
         url: publicUrl,
         path: filePath,
         bucket: 'materials',

@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { File as LocalFile } from 'expo-file-system';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { pickAssignmentFiles, pickAssignmentImages, captureAssignmentPhoto, uploadFileToSupabase, isImageFile, compressImageFile, FILE_CONFIG } from '../lib/fileUpload';
+import { pickAssignmentFiles, pickAssignmentImages, captureAssignmentPhoto, uploadFileToSupabase, isImageFile, compressFile, FILE_CONFIG } from '../lib/fileUpload';
 import { formatFileSize, formatDueDate, handleError, showSuccess } from '../lib/utils';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -90,14 +90,14 @@ export default function SubmitAssignment() {
     }
   };
 
-  // Shrink photos (web only) and attach a preview URI before adding them to the list.
+  // Compress supported files once, then keep the optimized source for upload.
   const prepareAndAdd = async (files: any[]) => {
     setPreparing(true);
     try {
       const enriched = await Promise.all(
         files.map(async (file: any) => {
           const source = file?.uploadSource || file;
-          const prepared = await compressImageFile(source);
+          const prepared = await compressFile(source);
           const name = prepared?.name || file?.name || file?.fileName || 'submission';
           const type = prepared?.type || file?.type || file?.mimeType || '';
           const rawSize = prepared?.size ?? file?.size ?? file?.fileSize;
@@ -112,6 +112,7 @@ export default function SubmitAssignment() {
             type,
             mimeType: type,
             size,
+            compressionProcessed: !!prepared?.compressionProcessed,
             uri: prepared?.uri || file?.uri,
             previewUri,
           };

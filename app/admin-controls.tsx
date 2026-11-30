@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { prepareFileForUpload } from '../lib/fileUpload';
 import { handleError, showSuccess } from '../lib/utils';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -160,22 +161,21 @@ export default function AdminControls() {
       // Upload file if selected
       if (selectedFile) {
         setUploading(true);
-        const response = await fetch(selectedFile.uri);
-        const blob = await response.blob();
+        const prepared = await prepareFileForUpload(selectedFile);
         
-        const fileExt = selectedFile.name.split('.').pop();
+        const fileExt = prepared.name.split('.').pop();
         const uploadFileName = `notifications/${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
         
         const { error: uploadError } = await supabase.storage
           .from('materials')
-          .upload(uploadFileName, blob, { contentType: selectedFile.mimeType });
+          .upload(uploadFileName, prepared.data, { contentType: prepared.type || selectedFile.mimeType });
 
         if (uploadError) throw uploadError;
 
         filePath = uploadFileName;
-        fileName = selectedFile.name;
-        fileSize = selectedFile.size;
-        fileType = selectedFile.mimeType;
+        fileName = prepared.name || selectedFile.name;
+        fileSize = prepared.size;
+        fileType = prepared.type || selectedFile.mimeType;
         setUploading(false);
       }
 
