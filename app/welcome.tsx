@@ -25,8 +25,8 @@ export default function Welcome() {
             style={styles.logo}
             resizeMode="contain"
           />
-          <Text style={styles.title}>Physics with Mr. Saddam</Text>
-          <Text style={styles.subtitle}>Learn Physics Anywhere</Text>
+          <Text style={styles.title}>Physics &amp; Chemistry with Mr. Saddam</Text>
+          <Text style={styles.subtitle}>Learn Physics &amp; Chemistry Anywhere</Text>
         </View>
 
         <TouchableOpacity
