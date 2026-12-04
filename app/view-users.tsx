@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, Alert, Platform, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ export default function ViewUsers() {
   const [users, setUsers] = useState<any[]>([]);
   const [filteredUsers, setFilteredUsers] = useState<any[]>([]);
   const [filter, setFilter] = useState<'all' | 'admin' | 'teacher' | 'student'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -30,7 +31,7 @@ export default function ViewUsers() {
 
   useEffect(() => {
     filterUsers();
-  }, [filter, users]);
+  }, [filter, users, searchQuery]);
 
   const loadUsers = async () => {
     try {
@@ -76,11 +77,26 @@ export default function ViewUsers() {
   };
 
   const filterUsers = () => {
-    if (filter === 'all') {
-      setFilteredUsers(users);
-    } else {
-      setFilteredUsers(users.filter(u => u.role === filter));
+    const query = searchQuery.trim().toLowerCase();
+
+    let result = users;
+    if (filter !== 'all') {
+      result = result.filter(u => u.role === filter);
     }
+
+    if (query) {
+      result = result.filter(u => {
+        const schoolNames =
+          u.role === 'teacher' && u.assignedSchoolNames?.length
+            ? u.assignedSchoolNames.join(' ')
+            : u.school?.name || '';
+        return [u.name, u.email, u.phone, schoolNames]
+          .filter(Boolean)
+          .some(value => String(value).toLowerCase().includes(query));
+      });
+    }
+
+    setFilteredUsers(result);
   };
 
   const handleDeleteUser = async (userId: string, userName: string) => {
@@ -269,6 +285,27 @@ export default function ViewUsers() {
         </TouchableOpacity>
       </View>
 
+      <View style={styles.searchContainer}>
+        <View style={styles.searchWrapper}>
+          <Ionicons name="search" size={18} color={Colors.text.secondary} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search by name, email, phone or school..."
+            placeholderTextColor={Colors.text.tertiary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close" size={18} color={Colors.text.secondary} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
       <View style={styles.filterContainer}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {['all', 'admin', 'teacher', 'student'].map((f) => (
@@ -326,6 +363,27 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: 'bold',
+    color: Colors.text.primary,
+  },
+  searchContainer: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    backgroundColor: Colors.card.background,
+  },
+  searchWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border.medium,
+    borderRadius: 8,
+    paddingHorizontal: Spacing.md,
+    height: 40,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
     color: Colors.text.primary,
   },
   filterContainer: {
