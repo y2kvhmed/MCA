@@ -169,10 +169,6 @@ export default function EditUser() {
     }
 
     const trimmedPassword = newPassword.trim();
-    if (trimmedPassword && trimmedPassword.length < 6) {
-      notifyError('New password must be at least 6 characters long');
-      return;
-    }
 
     setSaving(true);
     try {
@@ -490,7 +486,7 @@ export default function EditUser() {
             label="Reset Password (Leave blank to keep unchanged)"
             value={newPassword}
             onChangeText={setNewPassword}
-            placeholder="Enter new password (min. 6 chars)"
+            placeholder="Enter new password"
             secureTextEntry
           />
         </View>

@@ -74,8 +74,8 @@ export default function ChangePasswordScreen() {
       return;
     }
 
-    if (!newPassword || newPassword.length < 6) {
-      notifyError('New password must be at least 6 characters long.');
+    if (!newPassword) {
+      notifyError('Please enter a new password.');
       return;
     }
 
@@ -160,7 +160,7 @@ export default function ChangePasswordScreen() {
           <View style={styles.infoBox}>
             <Ionicons name="shield-checkmark-outline" size={20} color={Colors.primary} />
             <Text style={styles.infoBoxText}>
-              Keep your account secure by choosing a password of at least 6 characters.
+              Choose a new password for your account.
             </Text>
           </View>
 
@@ -192,7 +192,7 @@ export default function ChangePasswordScreen() {
               label="New Password *"
               value={newPassword}
               onChangeText={setNewPassword}
-              placeholder="Enter new password (min. 6 chars)"
+              placeholder="Enter new password"
               secureTextEntry={!showNewPassword}
             />
             <TouchableOpacity
