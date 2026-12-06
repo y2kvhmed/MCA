@@ -5,7 +5,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { formatDueDate, formatRelativeDate, formatFileSize, handleError } from '../lib/utils';
+import { formatDueDate, formatRelativeDate, formatFileSize, handleError, parseTimestamp } from '../lib/utils';
 import AnimatedCard from '../components/AnimatedCard';
 import FadeInView from '../components/FadeInView';
 import Button from '../components/Button';
@@ -265,7 +265,8 @@ export default function AssignmentDetails() {
     );
   }
 
-  const isOverdue = assignment.due_date && new Date() > new Date(assignment.due_date);
+  const dueDateObj = parseTimestamp(assignment.due_date);
+  const isOverdue = dueDateObj ? new Date() > dueDateObj : false;
   const isTeacherOrAdmin = user?.role === 'teacher' || user?.role === 'admin';
 
   // All files on the student's own submission (new multi-file array, or the

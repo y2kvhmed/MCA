@@ -7,7 +7,7 @@ import { File as LocalFile } from 'expo-file-system';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { pickAssignmentFiles, pickAssignmentImages, captureAssignmentPhoto, uploadFileToSupabase, isImageFile, compressFile, FILE_CONFIG } from '../lib/fileUpload';
-import { formatFileSize, formatDueDate, handleError, showSuccess } from '../lib/utils';
+import { formatFileSize, formatDueDate, handleError, showSuccess, parseTimestamp } from '../lib/utils';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -325,11 +325,11 @@ export default function SubmitAssignment() {
   }
 
   const now = new Date();
-  const dueDate = assignment.due_date ? new Date(assignment.due_date) : null;
-  const isOverdue = dueDate && now > dueDate;
+  const dueDate = parseTimestamp(assignment.due_date);
+  const isOverdue = dueDate ? now > dueDate : false;
   const hasSubmitted = !!existingSubmission;
-  const submittedBeforeDue = hasSubmitted && existingSubmission.submitted_at && 
-    new Date(existingSubmission.submitted_at) <= (dueDate || new Date());
+  const submittedAt = parseTimestamp(existingSubmission?.submitted_at);
+  const submittedBeforeDue = hasSubmitted && !!submittedAt && submittedAt <= (dueDate || now);
   const canSubmit = !isOverdue || !hasSubmitted; // Can only submit if not overdue, or if resubmitting before due
   const daysUntilDue = dueDate 
     ? Math.ceil((dueDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))

@@ -78,10 +78,30 @@ export function formatDate(dateString: string): string {
 }
 
 // Format due date countdown including time
+/**
+ * Parse a timestamp coming from Postgres.
+ *
+ * A `timestamptz` value includes an offset (e.g. `...Z` or `...+00:00`) and is
+ * parsed as-is. A bare `timestamp` value has no offset, so `new Date()` would
+ * interpret it in the device's local timezone — which makes the same value mean
+ * a different instant on each device (deadlines appearing ~an hour early for
+ * some students). We treat offset-less values as UTC, matching how they were
+ * written, so every device agrees.
+ */
+export function parseTimestamp(value?: string | null): Date | null {
+  if (!value) return null;
+  const trimmed = String(value).trim();
+  if (!trimmed) return null;
+  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = hasTimezone ? trimmed : trimmed.replace(' ', 'T') + 'Z';
+  const parsed = new Date(normalized);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function formatDueDate(dueDateString: string): string {
   if (!dueDateString) return 'No due date';
-  const dueDate = new Date(dueDateString);
-  if (isNaN(dueDate.getTime())) return 'Invalid date';
+  const dueDate = parseTimestamp(dueDateString);
+  if (!dueDate) return 'Invalid date';
 
   const now = new Date();
 

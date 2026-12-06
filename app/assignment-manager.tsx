@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getCurrentUser } from '../lib/auth';
 import { getAssignmentsByTeacher, deleteAssignment } from '../lib/database';
-import { formatDueDate, formatRelativeDate, handleError, showSuccess } from '../lib/utils';
+import { formatDueDate, formatRelativeDate, handleError, showSuccess, parseTimestamp } from '../lib/utils';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -143,8 +143,8 @@ export default function AssignmentManager() {
             { key: 'published', label: 'Published', count: assignments.filter(a => a.is_published).length },
             { key: 'draft', label: 'Drafts', count: assignments.filter(a => !a.is_published).length },
             { key: 'overdue', label: 'Overdue', count: assignments.filter(a => {
-              const now = new Date();
-              return a.due_date && new Date(a.due_date) < now && a.is_published;
+              const due = parseTimestamp(a.due_date);
+              return !!due && due < new Date() && a.is_published;
             }).length }
           ].map((tab) => (
             <TouchableOpacity

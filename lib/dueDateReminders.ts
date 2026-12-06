@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { Platform } from 'react-native';
+import { parseTimestamp } from './utils';
 
 interface Assignment {
   id: string;
@@ -67,7 +68,8 @@ export class DueDateReminderService {
 
         if (hasSubmitted) continue;
 
-        const dueDate = new Date(assignment.due_date);
+        const dueDate = parseTimestamp(assignment.due_date);
+        if (!dueDate) continue;
         const hoursUntilDue = (dueDate.getTime() - now.getTime()) / (1000 * 60 * 60);
 
         // Send different notifications based on time remaining

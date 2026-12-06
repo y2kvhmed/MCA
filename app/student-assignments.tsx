@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getCurrentUser } from '../lib/auth';
 import { getAssignmentsForStudent } from '../lib/database';
-import { formatDueDate, formatRelativeDate, handleError } from '../lib/utils';
+import { formatDueDate, formatRelativeDate, handleError, parseTimestamp } from '../lib/utils';
 import AnimatedCard from '../components/AnimatedCard';
 import FadeInView from '../components/FadeInView';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -77,7 +77,8 @@ export default function StudentAssignments() {
   };
 
   const isOverdue = (dueDate: string) => {
-    return new Date() > new Date(dueDate);
+    const parsed = parseTimestamp(dueDate);
+    return parsed ? new Date() > parsed : false;
   };
 
   if (loading) {
