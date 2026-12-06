@@ -376,6 +376,12 @@ export async function uploadFileToSupabase(
     const prepared = await prepareFileForUpload(file);
     const compressed = prepared.file;
     const fileData = prepared.data;
+    if (fileData.byteLength === 0) {
+      return {
+        success: false,
+        error: 'This file is empty (0 bytes) and was not uploaded. Please re-select it.',
+      };
+    }
     if (fileData.byteLength > FILE_CONFIG.maxSizeBytes) {
       return {
         success: false,

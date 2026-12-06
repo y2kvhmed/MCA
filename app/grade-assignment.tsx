@@ -160,7 +160,9 @@ export default function GradeAssignment() {
               <Ionicons name="document" size={24} color={Colors.primary} />
               <View style={styles.fileInfo}>
                 <Text style={styles.fileName}>{submission.file_name}</Text>
-                <Text style={styles.fileSize}>{formatFileSize(submission.file_size)}</Text>
+                {submission.file_size ? (
+                  <Text style={styles.fileSize}>{formatFileSize(submission.file_size)}</Text>
+                ) : null}
               </View>
             </View>
             

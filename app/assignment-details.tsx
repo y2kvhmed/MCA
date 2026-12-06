@@ -268,6 +268,16 @@ export default function AssignmentDetails() {
   const isOverdue = assignment.due_date && new Date() > new Date(assignment.due_date);
   const isTeacherOrAdmin = user?.role === 'teacher' || user?.role === 'admin';
 
+  // All files on the student's own submission (new multi-file array, or the
+  // legacy single-file columns).
+  const submissionFiles = submission
+    ? Array.isArray(submission.files) && submission.files.length > 0
+      ? submission.files
+      : submission.file_path || submission.file_url
+        ? [{ path: submission.file_path, url: submission.file_url, name: submission.file_name, size: submission.file_size, type: submission.file_type }]
+        : []
+    : [];
+
   return (
     <SafeAreaView style={styles.container}>
       <FadeInView style={styles.header}>
@@ -444,22 +454,23 @@ export default function AssignmentDetails() {
                   </View>
                 </View>
 
-                {/* File Info */}
-                {(submission.file_name || submission.file_path || submission.file_url) && (
+                {/* Files */}
+                {submissionFiles.map((file: any, index: number) => (
                   <TouchableOpacity
+                    key={`${file.path || file.name || index}-${index}`}
                     style={styles.fileContainer}
-                    onPress={() => openPdfFile(submission.file_path, submission.file_url || downloadUrl)}
+                    onPress={() => openPdfFile(file.path, file.url || downloadUrl)}
                   >
                     <Ionicons name="document-text" size={22} color={Colors.error} />
                     <View style={styles.fileDetails}>
-                      <Text style={styles.fileName}>{submission.file_name || 'Assignment PDF'}</Text>
-                      {submission.file_size ? (
-                        <Text style={styles.fileSize}>{formatFileSize(submission.file_size)}</Text>
+                      <Text style={styles.fileName}>{file.name || `File ${index + 1}`}</Text>
+                      {file.size ? (
+                        <Text style={styles.fileSize}>{formatFileSize(file.size)}</Text>
                       ) : null}
                     </View>
                     <Ionicons name="open-outline" size={18} color={Colors.primary} />
                   </TouchableOpacity>
-                )}
+                ))}
 
                 {/* Grade Section */}
                 <View style={styles.gradeBoxContainer}>
