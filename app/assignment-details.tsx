@@ -35,7 +35,14 @@ export default function AssignmentDetails() {
       const currentUser = await getCurrentUser();
       setUser(currentUser);
 
-      // Load assignment details with fallback
+      if (!assignmentId) {
+        // No id in the route → nothing to load; the screen shows "Not Found".
+        return;
+      }
+
+      // Load assignment details. `.limit(1).maybeSingle()` prevents a missing or
+      // RLS-hidden row from throwing "Cannot coerce the result to a single JSON
+      // object" (PGRST116); the screen then falls back to its "Not Found" state.
       let assignmentData: any = null;
       const { data, error } = await supabase
         .from('assignments')
@@ -46,7 +53,8 @@ export default function AssignmentDetails() {
           school:schools(id, name)
         `)
         .eq('id', assignmentId)
-        .single();
+        .limit(1)
+        .maybeSingle();
 
       if (error) {
         console.warn('Assignment join query error, using fallback:', error.message);
@@ -54,9 +62,12 @@ export default function AssignmentDetails() {
           .from('assignments')
           .select('*')
           .eq('id', assignmentId)
-          .single();
-        if (fbError) throw fbError;
-        assignmentData = fbData;
+          .limit(1)
+          .maybeSingle();
+        if (fbError) {
+          console.warn('Assignment fallback query error:', fbError.message);
+        }
+        assignmentData = fbData ?? null;
       } else {
         assignmentData = data;
       }
@@ -79,6 +90,7 @@ export default function AssignmentDetails() {
           .select('*')
           .eq('assignment_id', assignmentId)
           .eq('student_id', currentUser.id)
+          .limit(1)
           .maybeSingle();
 
         if (submissionError && submissionError.code !== 'PGRST116') {
