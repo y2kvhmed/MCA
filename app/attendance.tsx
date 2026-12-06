@@ -337,7 +337,16 @@ export default function Attendance() {
           })
           .eq('id', sheetId);
 
-        if (updateError) throw updateError;
+        if (updateError) {
+          if ((updateError as any).code === '23505') {
+            Alert.alert(
+              'Online sheet already exists',
+              'An online lesson sheet already exists for this school on this date. Open it from the list to change its times.'
+            );
+            return;
+          }
+          throw updateError;
+        }
       }
 
       if (isOnline) {

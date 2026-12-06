@@ -23,9 +23,7 @@ export default function EditUser() {
   const [schoolId, setSchoolId] = useState('');
   const [selectedTeacherSchools, setSelectedTeacherSchools] = useState<string[]>([]);
   const [schools, setSchools] = useState<any[]>([]);
-  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,7 +49,6 @@ export default function EditUser() {
       setEmail(userData.email);
       setName(userData.name);
       setPhone(userData.phone || '');
-      setCurrentPassword(userData.password_hash || '');
       const rawRole = (userData.role || 'student').toLowerCase().trim() as 'admin' | 'teacher' | 'student';
       setRole(rawRole);
       setSchoolId(userData.school_id || '');
@@ -127,39 +124,53 @@ export default function EditUser() {
     }
   };
 
+  const notifyError = (message: string) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.alert(message);
+    } else {
+      Alert.alert('Error', message);
+    }
+  };
+
   const handleSave = async () => {
     if (!email.trim()) {
-      Alert.alert('Error', 'Email is required');
+      notifyError('Email is required');
       return;
     }
 
     if (!isValidEmail(email)) {
-      Alert.alert('Error', 'Invalid email format');
+      notifyError('Invalid email format');
       return;
     }
 
     if (!name.trim()) {
-      Alert.alert('Error', 'Name is required');
+      notifyError('Name is required');
       return;
     }
 
     if (!role) {
-      Alert.alert('Error', 'Please select a role');
+      notifyError('Please select a role');
       return;
     }
 
     if (role === 'student' && !schoolId) {
-      Alert.alert('Error', 'Please select a school for the student');
+      notifyError('Please select a school for the student');
       return;
     }
 
     if (role === 'teacher' && selectedTeacherSchools.length === 0) {
-      Alert.alert('Error', 'Please select at least one school for the teacher');
+      notifyError('Please select at least one school for the teacher');
       return;
     }
 
     if (currentUserId === userId && role !== 'admin') {
-      Alert.alert('Action Denied', 'You cannot change the role of your own administrator account.');
+      notifyError('You cannot change the role of your own administrator account.');
+      return;
+    }
+
+    const trimmedPassword = newPassword.trim();
+    if (trimmedPassword && trimmedPassword.length < 6) {
+      notifyError('New password must be at least 6 characters long');
       return;
     }
 
@@ -178,21 +189,25 @@ export default function EditUser() {
         updated_at: new Date().toISOString(),
       };
 
-      if (newPassword.trim()) {
-        if (newPassword.trim().length < 6) {
-          Alert.alert('Error', 'New password must be at least 6 characters long');
-          setSaving(false);
-          return;
-        }
-        updateData.password_hash = newPassword.trim();
+      // Writing the plain-text password lets the app_users -> auth.users bridge
+      // trigger hash it and set the Supabase Auth password, keeping both the
+      // app profile and the Auth account in sync (same mechanism as Create User).
+      if (trimmedPassword) {
+        updateData.password_hash = trimmedPassword;
       }
 
-      const { error: userError } = await supabase
+      const { data: updatedRows, error: userError } = await supabase
         .from('app_users')
         .update(updateData)
-        .eq('id', userId);
+        .eq('id', userId)
+        .select('id');
 
       if (userError) throw userError;
+      // A blocked update (RLS / missing grant) affects zero rows without raising
+      // an error, which used to look like "nothing happened".
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('The update was blocked or the user no longer exists. Please refresh and try again.');
+      }
 
       // Handle teacher_schools table cleanly
       if (role === 'teacher') {
@@ -465,21 +480,10 @@ export default function EditUser() {
         <View style={styles.passwordSection}>
           <Text style={styles.passwordSectionHeading}>Password Management</Text>
           <View style={styles.currentPasswordRow}>
-            <Text style={styles.currentPasswordLabel}>Current Password:</Text>
-            <Text style={styles.currentPasswordValue}>
-              {showPassword ? (currentPassword || 'None') : '••••••••'}
+            <Ionicons name="lock-closed" size={16} color={Colors.text.secondary} style={{ marginRight: 8 }} />
+            <Text style={styles.currentPasswordNote}>
+              Passwords are stored as one-way hashes, so the current one can't be shown. Enter a new password below to reset it.
             </Text>
-            <TouchableOpacity
-              onPress={() => setShowPassword(!showPassword)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={styles.eyeToggleBtn}
-            >
-              <Ionicons
-                name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                size={18}
-                color={Colors.primary}
-              />
-            </TouchableOpacity>
           </View>
 
           <Input
@@ -691,20 +695,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginBottom: Spacing.md,
   },
-  currentPasswordLabel: {
-    fontSize: 13,
-    color: Colors.text.secondary,
-    marginRight: 8,
-  },
-  currentPasswordValue: {
+  currentPasswordNote: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text.primary,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-  },
-  eyeToggleBtn: {
-    padding: 4,
+    fontSize: 12,
+    color: Colors.text.secondary,
+    lineHeight: 17,
   },
   deleteUserBtn: {
     flexDirection: 'row',

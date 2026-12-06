@@ -103,13 +103,21 @@ export default function ChangePasswordScreen() {
         return;
       }
 
-      // 2. Update the password in Supabase Auth. The auth-bridge trigger keeps
-      //    app_users.password_hash in sync automatically.
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
+      // 2. Update app_users.password_hash (the source of truth). The
+      //    app_users -> auth.users bridge trigger hashes it and mirrors the new
+      //    password into Supabase Auth. Keeping app_users authoritative prevents
+      //    the two from drifting apart (a stale app_users hash could otherwise
+      //    overwrite the Auth password on a later admin edit).
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('app_users')
+        .update({ password_hash: newPassword })
+        .eq('id', currentUser.id)
+        .select('id');
 
       if (updateError) throw updateError;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('Could not update your password. Please try again.');
+      }
 
       showSuccess('Password updated successfully.');
       handleBack();
