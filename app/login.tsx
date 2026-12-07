@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, Alert, TouchableOpacity, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -55,6 +55,19 @@ export default function Login() {
         // Show the specific error message from the auth system
         setErrorMessage(error || 'Invalid email or password');
         return;
+      }
+
+      // Register this browser for background push notifications (web only).
+      // Doing it here (fresh after a user tap) is when the permission prompt is
+      // most likely to be accepted, and it guarantees the subscription is saved
+      // the very first time the student logs in.
+      if (Platform.OS === 'web') {
+        try {
+          const { subscribeToWebPush } = await import('../lib/webPush');
+          await subscribeToWebPush(user.id);
+        } catch (pushError) {
+          console.log('Web push subscribe failed:', pushError);
+        }
       }
 
       // Navigate based on role

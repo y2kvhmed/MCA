@@ -11,6 +11,9 @@
     "api/send-push.ts": {
       "maxDuration": 30
     },
+    "api/notify-assignment.ts": {
+      "maxDuration": 30
+    },
     "api/cleanup-submissions.ts": {
       "maxDuration": 60
     }

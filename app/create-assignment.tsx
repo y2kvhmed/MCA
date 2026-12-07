@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -105,17 +105,19 @@ export default function CreateAssignment() {
       console.log('Assignment created successfully:', data);
       showSuccess('Assignment created successfully');
       
-      // Send push notification to all students
-      try {
-        const { notifySchoolStudents } = await import('../lib/pushNotifications');
-        await notifySchoolStudents(
-          selectedSchoolId || user.school_id,
-          'New Assignment',
-          `New assignment: ${title.trim()}`,
-          { type: 'assignment', entityId: data.id }
-        );
-      } catch (notifError) {
-        console.log('Push notification failed:', notifError);
+      // Notify all students in the school (server-side sender + web push).
+      // The database trigger also calls this endpoint, so it's de-duplicated
+      // server-side and students only ever get one notification per assignment.
+      if (Platform.OS === 'web') {
+        try {
+          await fetch('/api/notify-assignment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ assignment_id: data.id }),
+          });
+        } catch (notifError) {
+          console.log('Push notification failed:', notifError);
+        }
       }
       
       router.back();
