@@ -2,14 +2,14 @@ import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 import { Colors } from '../constants/Colors';
 import { Spacing } from '../constants/Styles';
-import AtomLoader from './AtomLoader';
+import Spinner from './Spinner';
 
 interface LoadingSkeletonProps {
   height?: number;
   width?: number | string;
   borderRadius?: number;
   style?: any;
-  variant?: 'shimmer' | 'atom' | 'pulse';
+  variant?: 'shimmer' | 'spinner' | 'pulse';
 }
 
 export function SkeletonLine({ 
@@ -22,7 +22,7 @@ export function SkeletonLine({
   const animatedValue = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (variant === 'atom') return;
+    if (variant === 'spinner') return;
 
     const animation = Animated.loop(
       Animated.sequence([
@@ -42,10 +42,10 @@ export function SkeletonLine({
     return () => animation.stop();
   }, [variant]);
 
-  if (variant === 'atom') {
+  if (variant === 'spinner') {
     return (
-      <View style={[styles.atomContainer, { height, width }, style]}>
-        <AtomLoader size={Math.min(height * 0.8, 40)} />
+      <View style={[styles.spinnerContainer, { height, width }, style]}>
+        <Spinner size={Math.min(height * 0.8, 40)} />
       </View>
     );
   }
@@ -80,12 +80,12 @@ export function SkeletonLine({
   );
 }
 
-export function SkeletonCard({ variant = 'shimmer' }: { variant?: 'shimmer' | 'atom' | 'pulse' }) {
-  if (variant === 'atom') {
+export function SkeletonCard({ variant = 'shimmer' }: { variant?: 'shimmer' | 'spinner' | 'pulse' }) {
+  if (variant === 'spinner') {
     return (
       <View style={styles.card}>
-        <View style={styles.atomCardContainer}>
-          <AtomLoader size={60} />
+        <View style={styles.spinnerCardContainer}>
+          <Spinner size={60} />
         </View>
       </View>
     );
@@ -111,7 +111,7 @@ export function SkeletonList({
   variant = 'shimmer' 
 }: { 
   count?: number; 
-  variant?: 'shimmer' | 'atom' | 'pulse' 
+  variant?: 'shimmer' | 'spinner' | 'pulse' 
 }) {
   return (
     <View>
@@ -126,7 +126,7 @@ export function SkeletonList({
 export function PendulumPageLoader() {
   return (
     <View style={styles.pageLoader}>
-      <AtomLoader size={80} />
+      <Spinner size={80} />
     </View>
   );
 }
@@ -134,7 +134,7 @@ export function PendulumPageLoader() {
 export function SkeletonTable({ rows = 5, columns = 4, variant = 'shimmer' }: {
   rows?: number;
   columns?: number;
-  variant?: 'shimmer' | 'atom' | 'pulse';
+  variant?: 'shimmer' | 'spinner' | 'pulse';
 }) {
   return (
     <View style={styles.table}>
@@ -172,11 +172,11 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: Spacing.md,
   },
-  atomContainer: {
+  spinnerContainer: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  atomCardContainer: {
+  spinnerCardContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.xl,

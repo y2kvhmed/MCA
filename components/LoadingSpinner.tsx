@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Colors } from '../constants/Colors';
-import AtomLoader from './AtomLoader';
+import Spinner from './Spinner';
 
 interface LoadingSpinnerProps {
   size?: number;
@@ -14,7 +14,7 @@ export default function LoadingSpinner({
 }: LoadingSpinnerProps) {
   return (
     <View style={styles.container}>
-      <AtomLoader size={size} color={color} />
+      <Spinner size={size} color={color} />
     </View>
   );
 }
