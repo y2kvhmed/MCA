@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleProp, ViewStyle } from 'react-native';
+import { Animated, Platform, StyleProp, ViewStyle } from 'react-native';
 import Card from './Card';
 
 interface AnimatedCardProps {
@@ -24,12 +24,12 @@ export default function AnimatedCard({
         Animated.timing(fadeAnim, {
           toValue: 1,
           duration,
-          useNativeDriver: false,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(slideAnim, {
           toValue: 0,
           duration,
-          useNativeDriver: false,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ]).start();
     }, delay);

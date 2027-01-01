@@ -39,27 +39,29 @@ export default function StudentDashboard() {
 
   const loadData = async () => {
     try {
-      const dashboardData = await loadStudentDashboard();
-      
+      // getCurrentUser is cached in-memory, so grabbing it up-front lets the
+      // recent-submissions query run in parallel with the dashboard load
+      // instead of waiting for it to finish first.
+      const currentUser = await getCurrentUser();
+
+      const [dashboardData, submissionsResult] = await Promise.all([
+        loadStudentDashboard(),
+        currentUser
+          ? getSubmissionsByStudent(currentUser.id).catch((error) => {
+              console.error('Failed to load submissions:', error);
+              return { data: [] as any[] };
+            })
+          : Promise.resolve({ data: [] as any[] }),
+      ]);
+
       if (dashboardData.error) {
         console.warn('Dashboard warning:', dashboardData.error);
       }
-      
+
       setUser(dashboardData.user);
       setStats(dashboardData.stats || {});
       setAssignments(dashboardData.assignments || []);
-
-      // Load recent submissions separately with error handling
-      try {
-        if (dashboardData.user) {
-          const { data: submissionsData } = await getSubmissionsByStudent(dashboardData.user.id);
-          setRecentSubmissions(submissionsData?.slice(0, 3) || []);
-        }
-      } catch (error) {
-        console.error('Failed to load submissions:', error);
-        setRecentSubmissions([]);
-      }
-      
+      setRecentSubmissions(submissionsResult?.data?.slice(0, 3) || []);
     } catch (error) {
       console.error('Load data error:', error);
       handleError(error, 'Failed to load dashboard data');

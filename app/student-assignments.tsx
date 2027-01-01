@@ -32,7 +32,7 @@ export default function StudentAssignments() {
       
       setUser(currentUser);
 
-      const { data: assignmentsData } = await getAssignmentsForStudent(currentUser.id);
+      const { data: assignmentsData } = await getAssignmentsForStudent(currentUser.id, currentUser.school_id ?? null);
       if (assignmentsData) {
         setAssignments(assignmentsData);
       }

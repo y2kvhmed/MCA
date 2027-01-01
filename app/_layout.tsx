@@ -106,8 +106,9 @@ export default function RootLayout() {
     startUserStatusChecker();
     checkMaintenance();
 
-    // Poll maintenance status every 15 seconds
-    const maintenanceInterval = setInterval(checkMaintenance, 15000);
+    // Poll maintenance status every 5 minutes. (Was 15s, which generated a DB
+    // query + log line per student every 15 seconds and blew up Log Ingestion.)
+    const maintenanceInterval = setInterval(checkMaintenance, 300000);
     return () => clearInterval(maintenanceInterval);
   }, []);
 

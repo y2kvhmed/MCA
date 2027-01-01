@@ -24,33 +24,39 @@ export async function loadTeacherDashboard(): Promise<DashboardData> {
     const { supabase } = await import('./supabase');
     const { getTeacherSchoolIds } = await import('./database');
 
+    // These three are independent — run them together so the dashboard waits
+    // once instead of three times in a row.
+    const [assignmentsRes, schoolStatsRes, schoolIdsRes] = await Promise.all([
+      getAssignmentsByTeacherSchools(user.id).catch((error) => {
+        console.error('Failed to load assignments:', error);
+        return { data: [] as any[] };
+      }),
+      getTeacherSchoolStats(user.id).catch((error) => {
+        console.error('Failed to load teacher school stats:', error);
+        return null;
+      }),
+      getTeacherSchoolIds(user.id).catch(() => [] as string[]),
+    ]);
+
     // Load all school-wide assignments for the teacher (same source as the
     // "School Assignments" screen so the dashboard count always matches it).
-    let allAssignments: any[] = [];
-    try {
-      const { data: assignmentsData } = await getAssignmentsByTeacherSchools(user.id);
-      allAssignments = assignmentsData || [];
-    } catch (error) {
-      console.error('Failed to load assignments:', error);
-    }
+    const allAssignments: any[] = assignmentsRes?.data || [];
 
     // Stats are scoped to every school the teacher is assigned to, so the
     // Students / Materials cards reflect their schools instead of only their
     // primary school_id (which is often null for multi-school teachers).
     let stats = { totalStudents: 0, totalTeachers: 0, myAssignments: allAssignments.length, materialsSent: 0, totalTests: 0 };
-    try {
-      const schoolStats = await getTeacherSchoolStats(user.id);
-      stats = { ...schoolStats, myAssignments: allAssignments.length };
-    } catch (error) {
-      console.error('Failed to load teacher school stats:', error);
+    if (schoolStatsRes) {
+      stats = { ...schoolStatsRes, myAssignments: allAssignments.length };
     }
 
     const assignments = allAssignments.slice(0, 3);
 
-    // Load recent tests (only if SQL has been run)
+    // Load recent tests (only if SQL has been run). This one needs the school
+    // ids, so it runs after the batch above.
     let recentTests: any[] = [];
     try {
-      const schoolIds = await getTeacherSchoolIds(user.id);
+      const schoolIds = schoolIdsRes || [];
       if (schoolIds.length > 0) {
         const { data: testsData } = await supabase
           .from('tests')
@@ -89,86 +95,87 @@ export async function loadStudentDashboard(): Promise<DashboardData> {
     // Import supabase for direct queries
     const { supabase } = await import('./supabase');
 
-    // Get materials count for student's school
-    let totalMaterials = 0;
-    if (user.school_id) {
-      const { count } = await supabase
-        .from('study_materials')
+    // Everything below is independent, so fire it all at once. Previously these
+    // ran one after another (6 sequential round-trips) which is the main reason
+    // the student dashboard felt slow to load.
+    const [
+      materialsRes,
+      assignmentsCountRes,
+      submissionsRes,
+      testRowsRes,
+      assignmentsDataRes,
+      testsDataRes,
+    ] = await Promise.all([
+      user.school_id
+        ? supabase
+            .from('study_materials')
+            .select('id', { count: 'exact', head: true })
+            .eq('school_id', user.school_id)
+        : Promise.resolve({ count: 0 } as any),
+      user.school_id
+        ? supabase
+            .from('assignments')
+            .select('id', { count: 'exact', head: true })
+            .eq('school_id', user.school_id)
+        : Promise.resolve({ count: 0 } as any),
+      supabase
+        .from('submissions')
         .select('id', { count: 'exact', head: true })
-        .eq('school_id', user.school_id);
-      totalMaterials = count || 0;
-    }
+        .eq('student_id', user.id),
+      supabase
+        .from('student_test_results')
+        .select('score, max_score, percentage')
+        .eq('student_id', user.id),
+      getAssignmentsForStudent(user.id, user.school_id ?? null).catch((error) => {
+        console.error('Failed to load assignments:', error);
+        return { data: [] as any[] };
+      }),
+      supabase
+        .from('student_test_results')
+        .select('*')
+        .eq('student_id', user.id)
+        .order('test_date', { ascending: false })
+        .limit(3),
+    ]);
+
+    // Get materials count for student's school
+    const totalMaterials = materialsRes?.count || 0;
 
     // Get assignments count for student's school
-    let totalAssignments = 0;
-    if (user.school_id) {
-      const { count } = await supabase
-        .from('assignments')
-        .select('id', { count: 'exact', head: true })
-        .eq('school_id', user.school_id);
-      totalAssignments = count || 0;
-    }
+    const totalAssignments = assignmentsCountRes?.count || 0;
 
     // Count submissions
-    let submittedCount = 0;
-    const { count: subCount } = await supabase
-      .from('submissions')
-      .select('id', { count: 'exact', head: true })
-      .eq('student_id', user.id);
-    submittedCount = subCount || 0;
+    const submittedCount = submissionsRes?.count || 0;
 
     // Average test grade (%) across all of the student's recorded tests
     let avgTestGrade = 0;
-    try {
-      const { data: testRows } = await supabase
-        .from('student_test_results')
-        .select('score, max_score, percentage')
-        .eq('student_id', user.id);
-
-      if (testRows && testRows.length > 0) {
-        const pcts = testRows
-          .map((t: any) => {
-            if (t.percentage !== null && t.percentage !== undefined) return Number(t.percentage);
-            const max = Number(t.max_score) || 0;
-            return max > 0 ? ((Number(t.score) || 0) / max) * 100 : 0;
-          })
-          .filter((n: number) => !isNaN(n));
-        if (pcts.length > 0) {
-          avgTestGrade = Math.round(pcts.reduce((a: number, b: number) => a + b, 0) / pcts.length);
-        }
+    const testRows = testRowsRes?.data;
+    if (testRows && testRows.length > 0) {
+      const pcts = testRows
+        .map((t: any) => {
+          if (t.percentage !== null && t.percentage !== undefined) return Number(t.percentage);
+          const max = Number(t.max_score) || 0;
+          return max > 0 ? ((Number(t.score) || 0) / max) * 100 : 0;
+        })
+        .filter((n: number) => !isNaN(n));
+      if (pcts.length > 0) {
+        avgTestGrade = Math.round(pcts.reduce((a: number, b: number) => a + b, 0) / pcts.length);
       }
-    } catch (error) {
-      console.warn('Failed to load average test grade:', error);
     }
 
     const stats = { totalMaterials, totalAssignments, submittedCount, avgTestGrade };
 
     // Load assignments with fallback
     let assignments: any[] = [];
-    try {
-      const { data: assignmentsData } = await getAssignmentsForStudent(user.id);
-      if (assignmentsData) {
-        assignments = assignmentsData
-          .filter(a => !a.submissions || a.submissions.length === 0)
-          .slice(0, 5);
-      }
-    } catch (error) {
-      console.error('Failed to load assignments:', error);
+    const assignmentsData = assignmentsDataRes?.data;
+    if (assignmentsData) {
+      assignments = assignmentsData
+        .filter(a => !a.submissions || a.submissions.length === 0)
+        .slice(0, 5);
     }
 
     // Load recent test results
-    let recentTests: any[] = [];
-    try {
-      const { data: testsData } = await supabase
-        .from('student_test_results')
-        .select('*')
-        .eq('student_id', user.id)
-        .order('test_date', { ascending: false })
-        .limit(3);
-      recentTests = testsData || [];
-    } catch (error) {
-      console.error('Failed to load recent tests:', error);
-    }
+    const recentTests = testsDataRes?.data || [];
 
     return { user, stats, assignments, recentTests };
   } catch (error) {

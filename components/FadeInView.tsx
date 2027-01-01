@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, ViewStyle } from 'react-native';
+import { Animated, Platform, ViewStyle } from 'react-native';
 
 interface FadeInViewProps {
   children: React.ReactNode;
@@ -21,7 +21,7 @@ export default function FadeInView({
       Animated.timing(fadeAnim, {
         toValue: 1,
         duration,
-        useNativeDriver: false,
+        useNativeDriver: Platform.OS !== 'web',
       }).start();
     }, delay);
 

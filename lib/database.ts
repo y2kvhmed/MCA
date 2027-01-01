@@ -1575,37 +1575,52 @@ export async function getAnnouncements(userId: string) {
 }
 
 // ============= STUDENT ASSIGNMENTS & MATERIALS =============
-export async function getAssignmentsForStudent(studentId: string) {
+export async function getAssignmentsForStudent(studentId: string, knownSchoolId?: string | null) {
   try {
-    // Get student's school
-    const { data: student } = await supabase
-      .from('app_users')
-      .select('school_id')
-      .eq('id', studentId)
-      .single();
+    // Reuse a school id the caller already has so we skip a lookup round-trip.
+    let schoolId: string | null;
+    if (knownSchoolId !== undefined) {
+      schoolId = knownSchoolId ?? null;
+    } else {
+      const { data: student } = await supabase
+        .from('app_users')
+        .select('school_id')
+        .eq('id', studentId)
+        .single();
+      schoolId = student?.school_id ?? null;
+    }
 
-    let query = supabase
-      .from('assignments')
-      .select(`
+    const buildAssignmentsQuery = () => {
+      let q = supabase
+        .from('assignments')
+        .select(`
         *,
         teacher:app_users(id, name)
       `)
-      .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false });
+      if (schoolId) {
+        q = q.or(`school_id.eq.${schoolId},school_id.is.null`);
+      } else {
+        q = q.is('school_id', null);
+      }
+      return q;
+    };
 
-    if (student?.school_id) {
-      query = query.or(`school_id.eq.${student.school_id},school_id.is.null`);
-    } else {
-      query = query.is('school_id', null);
-    }
+    // Assignments and this student's submissions are independent, so run them
+    // together instead of one after the other.
+    const [assignmentsRes, submissionsRes] = await Promise.all([
+      buildAssignmentsQuery(),
+      supabase.from('submissions').select('*').eq('student_id', studentId),
+    ]);
 
-    let { data: assignments, error } = await query;
-    if (error) {
+    let assignments = assignmentsRes.data;
+    if (assignmentsRes.error) {
       let fbQuery = supabase
         .from('assignments')
         .select('*')
         .order('created_at', { ascending: false });
-      if (student?.school_id) {
-        fbQuery = fbQuery.or(`school_id.eq.${student.school_id},school_id.is.null`);
+      if (schoolId) {
+        fbQuery = fbQuery.or(`school_id.eq.${schoolId},school_id.is.null`);
       } else {
         fbQuery = fbQuery.is('school_id', null);
       }
@@ -1617,13 +1632,7 @@ export async function getAssignmentsForStudent(studentId: string) {
       return { data: [], error: null };
     }
 
-    // Get submissions for these assignments by this student
-    const assignmentIds = assignments.map(a => a.id);
-    const { data: submissions } = await supabase
-      .from('submissions')
-      .select('*')
-      .in('assignment_id', assignmentIds)
-      .eq('student_id', studentId);
+    const submissions = submissionsRes.data;
 
     // Combine assignments with their submissions
     const assignmentsWithSubmissions = assignments.map(assignment => ({
