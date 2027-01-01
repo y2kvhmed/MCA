@@ -2,14 +2,14 @@ import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 import { Colors } from '../constants/Colors';
 import { Spacing } from '../constants/Styles';
-import PendulumLoader from './PendulumLoader';
+import AtomLoader from './AtomLoader';
 
 interface LoadingSkeletonProps {
   height?: number;
   width?: number | string;
   borderRadius?: number;
   style?: any;
-  variant?: 'shimmer' | 'pendulum' | 'pulse';
+  variant?: 'shimmer' | 'atom' | 'pulse';
 }
 
 export function SkeletonLine({ 
@@ -22,7 +22,7 @@ export function SkeletonLine({
   const animatedValue = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (variant === 'pendulum') return;
+    if (variant === 'atom') return;
 
     const animation = Animated.loop(
       Animated.sequence([
@@ -42,10 +42,10 @@ export function SkeletonLine({
     return () => animation.stop();
   }, [variant]);
 
-  if (variant === 'pendulum') {
+  if (variant === 'atom') {
     return (
-      <View style={[styles.pendulumContainer, { height, width }, style]}>
-        <PendulumLoader size={Math.min(height * 0.8, 40)} />
+      <View style={[styles.atomContainer, { height, width }, style]}>
+        <AtomLoader size={Math.min(height * 0.8, 40)} />
       </View>
     );
   }
@@ -80,12 +80,12 @@ export function SkeletonLine({
   );
 }
 
-export function SkeletonCard({ variant = 'shimmer' }: { variant?: 'shimmer' | 'pendulum' | 'pulse' }) {
-  if (variant === 'pendulum') {
+export function SkeletonCard({ variant = 'shimmer' }: { variant?: 'shimmer' | 'atom' | 'pulse' }) {
+  if (variant === 'atom') {
     return (
       <View style={styles.card}>
-        <View style={styles.pendulumCardContainer}>
-          <PendulumLoader size={60} />
+        <View style={styles.atomCardContainer}>
+          <AtomLoader size={60} />
         </View>
       </View>
     );
@@ -111,7 +111,7 @@ export function SkeletonList({
   variant = 'shimmer' 
 }: { 
   count?: number; 
-  variant?: 'shimmer' | 'pendulum' | 'pulse' 
+  variant?: 'shimmer' | 'atom' | 'pulse' 
 }) {
   return (
     <View>
@@ -126,7 +126,7 @@ export function SkeletonList({
 export function PendulumPageLoader() {
   return (
     <View style={styles.pageLoader}>
-      <PendulumLoader size={80} />
+      <AtomLoader size={80} />
     </View>
   );
 }
@@ -134,7 +134,7 @@ export function PendulumPageLoader() {
 export function SkeletonTable({ rows = 5, columns = 4, variant = 'shimmer' }: {
   rows?: number;
   columns?: number;
-  variant?: 'shimmer' | 'pendulum' | 'pulse';
+  variant?: 'shimmer' | 'atom' | 'pulse';
 }) {
   return (
     <View style={styles.table}>
@@ -172,11 +172,11 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: Spacing.md,
   },
-  pendulumContainer: {
+  atomContainer: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pendulumCardContainer: {
+  atomCardContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.xl,
